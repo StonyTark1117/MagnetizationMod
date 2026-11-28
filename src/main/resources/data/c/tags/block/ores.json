@@ -1,0 +1,15 @@
+{
+  "replace": false,
+  "values": [
+    "#c:ores/magnetite",
+    "#c:ores/maghemite",
+    "#c:ores/hematite",
+    "#c:ores/titanomagnetite",
+    "#c:ores/pyrrhotite",
+    "#c:ores/lithium",
+    "#c:ores/bastnasite",
+    "#c:ores/monazite",
+    "#c:ores/cobaltite",
+    "#c:ores/borax"
+  ]
+}

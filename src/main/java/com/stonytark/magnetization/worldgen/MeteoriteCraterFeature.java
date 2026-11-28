@@ -3,7 +3,10 @@ package com.stonytark.magnetization.worldgen;
 import com.mojang.serialization.Codec;
 import com.stonytark.magnetization.registry.MagBlocks;
 import net.minecraft.core.BlockPos;
-import net.minecraft.util.Mth;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.core.Direction;
+import java.util.ArrayList;
+import java.util.List;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.WorldGenLevel;
 import net.minecraft.world.level.block.Blocks;
@@ -40,60 +43,51 @@ public final class MeteoriteCraterFeature extends Feature<NoneFeatureConfigurati
         final BlockPos origin = ctx.origin();
         final RandomSource rand = ctx.random();
 
-        // Re-anchor to the surface for our centre column — the placed_feature
-        // already pinned WORLD_SURFACE_WG, but the origin's Y may sit on the
-        // wrong column if the heightmap shifted between scan and place.
         final int centreX = origin.getX();
         final int centreZ = origin.getZ();
-        final int surfaceY = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, centreX, centreZ);
-        final BlockPos centre = new BlockPos(centreX, surfaceY - 1, centreZ);
-
-        // Skip ocean / underwater spawns. WORLD_SURFACE_WG counts the topmost
-        // non-air block, but the column may still be water all the way down.
-        // If the surface block we'd carve into is water, abort cleanly — better
-        // to have one fewer meteorite this chunk than a half-submerged crater
-        // that looks like terrain corruption.
-        if (level.getBlockState(centre).getFluidState().getType() != net.minecraft.world.level.material.Fluids.EMPTY) {
-            return false;
-        }
-
-        // Radius 3..5 (inclusive). Larger craters are rarer because the cubic
-        // term in the bowl-volume formula otherwise dominates the workload.
         final int radius = 3 + rand.nextInt(3);
         final int radiusSq = radius * radius;
-
-        // Pass 1 — carve the bowl + paint the interior. Walk a square cross-section
-        // around the centre; for each column compute its bowl depth from the
-        // distance to centre and write that column.
-        for (int dx = -radius; dx <= radius; dx++) {
-            for (int dz = -radius; dz <= radius; dz++) {
-                final int distSq = dx * dx + dz * dz;
-                if (distSq > radiusSq) continue;
-
-                final float distFrac = (float) Math.sqrt(distSq) / radius;
-                final int bowlDepth = Math.max(1, Math.round((1f - distFrac) * radius));
-
-                final int colX = centreX + dx;
-                final int colZ = centreZ + dz;
-                final int colSurfY = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, colX, colZ);
-
-                // Air-out the column above the bowl rim — anything that
-                // protrudes above where the impact "scorched" the terrain.
-                for (int y = colSurfY - 1; y >= colSurfY - bowlDepth; y--) {
-                    if (y < level.getMinBuildHeight()) break;
-                    final BlockState fill = pickCraterFill(rand, distFrac);
-                    level.setBlock(new BlockPos(colX, y, colZ), fill, 2);
-                }
-                // Carve out anything still standing above this column up to the
-                // original surface (vegetation, snow, etc.) so the bowl reads cleanly.
-                for (int y = colSurfY; y < colSurfY + 2; y++) {
-                    final BlockPos above = new BlockPos(colX, y, colZ);
-                    if (level.getBlockState(above).isAir()) continue;
-                    if (Mth.abs(dx) + Mth.abs(dz) <= radius - 1) {
-                        level.setBlock(above, Blocks.AIR.defaultBlockState(), 2);
-                    }
-                }
+        // Check the whole debris envelope before consulting heightmaps in worldgen.
+        final int reach = radius + 3;
+        for (int x = (centreX - reach) >> 4; x <= (centreX + reach) >> 4; x++) {
+            for (int z = (centreZ - reach) >> 4; z <= (centreZ + reach) >> 4; z++) {
+                if (!level.hasChunk(x, z)) return false;
             }
+        }
+        final int centreY = terrainSurfaceY(level, centreX, centreZ);
+        final List<Column> columns = new ArrayList<>();
+        // Include a dry, solid collar: a shoreline must not open into the bowl.
+        // Validate everything before any writes, including the floor's support.
+        for (int dx = -radius - 1; dx <= radius + 1; dx++) {
+            for (int dz = -radius - 1; dz <= radius + 1; dz++) {
+                final int distSq = dx * dx + dz * dz;
+                if (distSq > (radius + 1) * (radius + 1)) continue;
+                final int x = centreX + dx;
+                final int z = centreZ + dz;
+                final int top = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z) - 1;
+                final int ground = terrainSurfaceY(level, x, z);
+                if (Math.abs(ground - centreY) > 2) return false;
+                final float fraction = (float) Math.sqrt(distSq) / radius;
+                final int depth = Math.max(1, Math.round((1f - fraction) * radius));
+                final int floor = Math.min(ground - 1, centreY - depth);
+                for (int y = centreY - radius - 1; y <= ground; y++) {
+                    final BlockPos pos = new BlockPos(x, y, z);
+                    if (level.isOutsideBuildHeight(pos) || !level.ensureCanWrite(pos)
+                            || !isTerrain(level.getBlockState(pos))) return false;
+                }
+                for (int y = ground + 1; y <= top; y++) {
+                    if (!level.ensureCanWrite(new BlockPos(x, y, z))) return false;
+                }
+                if (distSq <= radiusSq) columns.add(new Column(x, z, top, floor, fraction));
+            }
+        }
+        // Excavate air above a single painted, supported floor instead of filling
+        // the entire depression with ore. Shared elevation gives a readable bowl.
+        for (Column col : columns) {
+            for (int y = col.top; y > col.floor; y--) {
+                level.setBlock(new BlockPos(col.x, y, col.z), Blocks.AIR.defaultBlockState(), 2);
+            }
+            level.setBlock(new BlockPos(col.x, col.floor, col.z), pickCraterFill(rand, col.fraction), 2);
         }
 
         // Pass 2 — impact debris on the rim. A handful of magnetite_ore /
@@ -104,16 +98,53 @@ public final class MeteoriteCraterFeature extends Feature<NoneFeatureConfigurati
             final double r = radius + 1 + rand.nextDouble() * 2.0;
             final int rx = centreX + (int) Math.round(Math.cos(theta) * r);
             final int rz = centreZ + (int) Math.round(Math.sin(theta) * r);
-            final int ry = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, rx, rz);
-            final BlockState debris = pickDebris(rand);
-            level.setBlock(new BlockPos(rx, ry, rz), debris, 2);
+            final int ry = terrainSurfaceY(level, rx, rz) + 1;
+            final BlockPos debrisPos = new BlockPos(rx, ry, rz);
+            final BlockPos support = debrisPos.below();
+            final BlockState supportState = level.getBlockState(support);
+            if (Math.abs(ry - 1 - centreY) <= 2 && !level.isOutsideBuildHeight(debrisPos)
+                    && level.ensureCanWrite(debrisPos) && isCover(level.getBlockState(debrisPos))
+                    && level.getBlockState(debrisPos.above()).isAir()
+                    && isTerrain(supportState) && supportState.isFaceSturdy(level, support, Direction.UP)) {
+                level.setBlock(debrisPos, pickDebris(rand), 2);
+            }
         }
 
         // Pass 3 — the core itself, planted at the bowl floor's centre.
-        // Slightly recessed so the player has to dig one block to dislodge it.
-        final BlockPos corePos = new BlockPos(centreX, centre.getY() - (radius - 1), centreZ);
+        // Sits on the supported centre floor, exposed in the depression.
+        final BlockPos corePos = new BlockPos(centreX, centreY - (radius - 1), centreZ);
         level.setBlock(corePos, MagBlocks.METEORITE_CORE.get().defaultBlockState(), 2);
         return true;
+    }
+
+    private record Column(int x, int z, int top, int floor, float fraction) {}
+
+    /** Ignore a short cover of grass/snow, but never descend through fluids or trees. */
+    private static int terrainSurfaceY(WorldGenLevel level, int x, int z) {
+        int y = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z) - 1;
+        for (int cover = 0; cover < 4; cover++) {
+            BlockPos pos = new BlockPos(x, y, z);
+            if (level.isOutsideBuildHeight(pos)) break;
+            BlockState state = level.getBlockState(pos);
+            if (!isCover(state)) break;
+            y--;
+        }
+        return y;
+    }
+
+    private static boolean isCover(BlockState state) {
+        // Flowers are safe surface cover but are not universally marked replaceable.
+        return state.getFluidState().isEmpty() && (state.isAir() || state.canBeReplaced()
+                || state.is(BlockTags.FLOWERS));
+    }
+
+    private static boolean isTerrain(BlockState state) {
+        return state.getFluidState().isEmpty() && (state.is(BlockTags.BASE_STONE_OVERWORLD)
+                || state.is(BlockTags.DIRT) || state.is(BlockTags.SAND) || state.is(BlockTags.TERRACOTTA)
+                || state.is(Blocks.GRAVEL) || state.is(net.neoforged.neoforge.common.Tags.Blocks.ORES)
+                || state.is(MagBlocks.MAGNETITE_BLOCK.get()) || state.is(MagBlocks.RAW_MAGNETITE_BLOCK.get())
+                || state.is(MagBlocks.HEMATITE_BLOCK.get()) || state.is(MagBlocks.MAGHEMITE_BLOCK.get())
+                || state.is(MagBlocks.RAW_TITANOMAGNETITE_BLOCK.get()));
     }
 
     /** Block to put inside the carved bowl. Deeper / closer-to-centre columns

@@ -25,6 +25,10 @@ public final class MagFeatures {
     public static final DeferredRegister<Feature<?>> REGISTER =
             DeferredRegister.create(Registries.FEATURE, Magnetization.MOD_ID);
 
+    public static final DeferredHolder<Feature<?>, com.stonytark.magnetization.worldgen.EndHelium3GeodeFeature> END_HELIUM_3_GEODE =
+            REGISTER.register("end_helium_3_geode",
+                    com.stonytark.magnetization.worldgen.EndHelium3GeodeFeature::new);
+
     public static final DeferredHolder<Feature<?>, MeteoriteCraterFeature> METEORITE_CRATER =
             REGISTER.register("meteorite_crater",
                     () -> new MeteoriteCraterFeature(NoneFeatureConfiguration.CODEC));

@@ -356,7 +356,7 @@ public final class MagBlocks {
      *  Magnetic Pickaxe rip don't claim it. The Magnetized Axe rip is the only
      *  block-yank that targets it, making the axe its signature tool. */
     public static final DeferredBlock<Block> PETRIFIED_WOOD =
-            REGISTER.register("petrified_wood", () -> new Block(BlockBehaviour.Properties.of()
+            REGISTER.register("petrified_wood", () -> new net.minecraft.world.level.block.RotatedPillarBlock(BlockBehaviour.Properties.of()
                     .mapColor(MapColor.STONE)
                     .strength(2.5f, 4.0f)
                     .sound(SoundType.STONE)));

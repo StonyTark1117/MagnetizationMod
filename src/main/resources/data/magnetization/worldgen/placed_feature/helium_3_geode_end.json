@@ -1,5 +1,5 @@
 {
-  "feature": "magnetization:helium_3_geode",
+  "feature": "magnetization:helium_3_geode_end",
   "placement": [
     { "type": "minecraft:rarity_filter", "chance": 40 },
     { "type": "minecraft:in_square" },

@@ -1,1 +1,7 @@
-{ "parent": "minecraft:block/cube_all", "textures": { "all": "magnetization:block/petrified_wood" } }
+{
+  "parent": "minecraft:block/cube_column",
+  "textures": {
+    "side": "magnetization:block/petrified_wood",
+    "end": "magnetization:block/petrified_wood_top"
+  }
+}

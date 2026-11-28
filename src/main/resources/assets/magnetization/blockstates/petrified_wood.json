@@ -1,1 +1,16 @@
-{ "variants": { "": { "model": "magnetization:block/petrified_wood" } } }
+{
+  "variants": {
+    "axis=y": {
+      "model": "magnetization:block/petrified_wood"
+    },
+    "axis=z": {
+      "model": "magnetization:block/petrified_wood",
+      "x": 90
+    },
+    "axis=x": {
+      "model": "magnetization:block/petrified_wood",
+      "x": 90,
+      "y": 90
+    }
+  }
+}
