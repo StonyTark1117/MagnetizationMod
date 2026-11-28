@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 1.4.8 — Natural feature refinement
 
-- Excavate actual meteorite bowls with supported floors and cores; validate dry terrain, gentle slopes, and shoreline-safe debris before placement. Natural lodestone now has rough mineral grain, petrified trees have directional mineralized wood and exposed branches, and lithium/rare-earth ores have distinct inclusion patterns in stone and deepslate.
+- Excavate actual meteorite bowls with supported floors and cores; validate dry terrain, gentle slopes, and shoreline-safe debris before placement. Register the native mineral variants under the common `c:ores` block tag so crater terrain checks include them. Natural lodestone now has rough mineral grain, petrified trees have directional mineralized wood and exposed branches, and lithium/rare-earth ores have distinct inclusion patterns in stone and deepslate.
 - Soften the shared helium-3 geode lining texture with muted purple mineral facets. Overworld geodes now have smaller, less frequent cracks (45% instead of 95%), preserving more of their lining; their basalt/calcite shell, placement, and drops are unchanged.
-- Give newly generated End helium-3 geodes an End stone shell and thinner calcite band. Require the full geode and a surrounding border to be buried in End stone, preventing exposed island-edge and underside growth. Thin islands now reject more attempts; the attempt rate, helium-3 drops, existing geodes, and Overworld generation are unchanged.
+- Give newly generated End helium-3 geodes an End stone shell and thinner calcite band. Require the full geode and a surrounding border to be buried in End stone, preventing exposed island-edge and underside growth. Thin islands now reject more attempts; the End attempt rate, helium-3 drops, and existing geodes are unchanged. The End-specific containment check does not apply to Overworld geodes.
 
 ## 1.4.7 — Goggles Shift inspection control
 
